@@ -29,12 +29,12 @@ function cleanQrValue(raw){
   const u=new URL(value);
   const parts=u.pathname.split('/').filter(Boolean);
   const last=parts.length?parts[parts.length-1]:'';
-  if(/^\\d{14}$/.test(last)) return last;
-  const match=value.match(/\\b\\d{14}\\b/);
+  if(/^\d{14}$/.test(last)) return last;
+  const match=value.match(/\b\d{14}\b/);
   if(match) return match[0];
   return value;
  }catch(e){
-  const match=value.match(/\\b\\d{14}\\b/);
+  const match=value.match(/\b\d{14}\b/);
   return match?match[0]:value;
  }
 }
