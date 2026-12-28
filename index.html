@@ -6,7 +6,7 @@
 <title>Universal Serial Number Scanner</title>
 <script src="https://unpkg.com/html5-qrcode"></script>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#172033;font:16px Arial,sans-serif}.wrap{max-width:620px;margin:24px auto;padding:16px}.panel{background:#fff;border-radius:18px;padding:20px;box-shadow:0 8px 28px #182b4b12}h1{font-size:24px;margin:0 0 8px}.muted{color:#687386;font-size:14px;line-height:1.5}.stats{display:flex;gap:12px;margin:18px 0}.stat{flex:1;background:#eef4ff;border-radius:12px;padding:13px;text-align:center}.stat b{display:block;font-size:25px;margin-top:4px}#reader{width:100%;margin:16px auto;border-radius:12px;overflow:hidden}button{border:0;border-radius:10px;padding:13px 17px;font-weight:700;background:#155eef;color:#fff;font-size:15px;cursor:pointer;width:100%}button:disabled{opacity:.5}#status{margin:12px 0;padding:12px;border-radius:10px;background:#f1f4f8;overflow-wrap:anywhere}.ok{color:#087443}.bad{color:#b42318}.item{padding:10px 0;border-bottom:1px solid #edf0f4;overflow-wrap:anywhere;font-size:14px}
+*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#172033;font:16px Arial,sans-serif}.wrap{max-width:620px;margin:24px auto;padding:16px}.panel{background:#fff;border-radius:18px;padding:20px;box-shadow:0 8px 28px #182b4b12}h1{font-size:24px;margin:0 0 8px}.muted{color:#687386;font-size:14px;line-height:1.5}.stats{display:flex;gap:12px;margin:18px 0}.stat{flex:1;background:#eef4ff;border-radius:12px;padding:13px;text-align:center}.stat b{display:block;font-size:25px;margin-top:4px}#reader{width:100%;min-height:280px;margin:16px auto;border-radius:12px;overflow:hidden;background:#111827}#reader__scan_region{min-height:260px!important}#reader video{display:block!important;width:100%!important;height:auto!important;min-height:260px;object-fit:cover}#reader__dashboard{padding:8px!important}#reader__scan_region img{display:none!important}button{border:0;border-radius:10px;padding:13px 17px;font-weight:700;background:#155eef;color:#fff;font-size:15px;cursor:pointer;width:100%}button:disabled{opacity:.5}#status{margin:12px 0;padding:12px;border-radius:10px;background:#f1f4f8;overflow-wrap:anywhere}.ok{color:#087443}.bad{color:#b42318}.item{padding:10px 0;border-bottom:1px solid #edf0f4;overflow-wrap:anywhere;font-size:14px}
 </style>
 </head>
 <body><main class="wrap"><section class="panel">
@@ -66,7 +66,7 @@ async function onScan(decoded){
 $("start").onclick=async()=>{
  if(!window.Html5Qrcode){$("status").textContent="Scanner library load হয়নি। Internet পরীক্ষা করুন।";return;}
  $("start").disabled=true;scanner=new Html5Qrcode("reader");
- try{await scanner.start({facingMode:"environment"},{fps:10,qrbox:{width:250,height:250}},onScan);$("status").textContent="Camera ready. QR code-এর দিকে Camera ধরুন।";}
+ try{await scanner.start({facingMode:"environment"},{fps:10,qrbox:{width:250,height:250}},onScan);$("status").textContent="Camera চালু আছে। QR code-টি ক্যামেরার সামনে ধরুন।";$("start").textContent="Scanner চালু আছে";}
  catch(e){$("status").textContent="Camera permission/error: "+e;$("start").disabled=false;}
 };
 updateStats();
