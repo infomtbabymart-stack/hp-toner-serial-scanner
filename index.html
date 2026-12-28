@@ -1,55 +1,73 @@
 <!doctype html>
-<html lang="en">
+<html lang="bn">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Product QR Serial Scanner</title>
+<title>Universal Serial Number Scanner</title>
 <script src="https://unpkg.com/html5-qrcode"></script>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#172033;font:16px Arial,sans-serif}.wrap{max-width:620px;margin:24px auto;padding:16px}.panel{background:white;border-radius:18px;padding:20px;box-shadow:0 8px 28px #182b4b12}h1{font-size:24px;margin:0 0 8px}.muted{color:#687386;font-size:14px}.stats{display:flex;gap:12px;margin:18px 0}.stat{flex:1;background:#eef4ff;border-radius:12px;padding:13px;text-align:center}.stat b{display:block;font-size:25px;margin-top:4px}#reader{width:100%;margin:16px auto;border-radius:12px;overflow:hidden}button{border:0;border-radius:10px;padding:13px 17px;font-weight:700;background:#155eef;color:white;font-size:15px;cursor:pointer;width:100%}button:disabled{opacity:.5}#status{margin:12px 0;padding:12px;border-radius:10px;background:#f1f4f8;overflow-wrap:anywhere}.recent{margin-top:18px}.item{padding:10px 0;border-bottom:1px solid #edf0f4;overflow-wrap:anywhere;font-size:14px}.ok{color:#087443}.bad{color:#b42318}input{width:100%;padding:12px;border:1px solid #ccd3df;border-radius:9px;margin:8px 0 12px}
+*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#172033;font:16px Arial,sans-serif}.wrap{max-width:620px;margin:24px auto;padding:16px}.panel{background:#fff;border-radius:18px;padding:20px;box-shadow:0 8px 28px #182b4b12}h1{font-size:24px;margin:0 0 8px}.muted{color:#687386;font-size:14px;line-height:1.5}.stats{display:flex;gap:12px;margin:18px 0}.stat{flex:1;background:#eef4ff;border-radius:12px;padding:13px;text-align:center}.stat b{display:block;font-size:25px;margin-top:4px}#reader{width:100%;margin:16px auto;border-radius:12px;overflow:hidden}button{border:0;border-radius:10px;padding:13px 17px;font-weight:700;background:#155eef;color:#fff;font-size:15px;cursor:pointer;width:100%}button:disabled{opacity:.5}#status{margin:12px 0;padding:12px;border-radius:10px;background:#f1f4f8;overflow-wrap:anywhere}.ok{color:#087443}.bad{color:#b42318}.item{padding:10px 0;border-bottom:1px solid #edf0f4;overflow-wrap:anywhere;font-size:14px}
 </style>
 </head>
 <body><main class="wrap"><section class="panel">
-<h1>Universal Product QR Scanner</h1><div class="muted">Scan HP, SEN TECH and other product QR codes. Each scan is saved automatically.</div>
-<div class="stats"><div class="stat">Scanned<b id="count">0</b></div><div class="stat">Remaining<b id="remaining">250</b></div></div>
-<div id="reader"></div><div id="status">Press Start Scanner and allow camera access.</div>
+<h1>Universal Serial Number Scanner</h1>
+<div class="muted">HP ও অন্যান্য Product-এর QR Scan করুন। Google Sheet-এ শুধু Serial Number এবং Entry Date Save হবে। Website Link Save হবে না।</div>
+<div class="stats"><div class="stat">Scanned<b id="count">0</b></div><div class="stat">Target Remaining<b id="remaining">250</b></div></div>
+<div id="reader"></div>
+<div id="status">Start Scanner চাপুন এবং Camera permission দিন।</div>
 <button id="start">Start Scanner</button>
-<div class="recent"><b>Recent scans</b><div id="list" class="muted">No scans yet.</div></div>
+<div style="margin-top:18px"><b>Recent scans</b><div id="list" class="muted">এখনো কোনো Scan হয়নি।</div></div>
 </section></main>
 <script>
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxe-lJGvAaAuQ_XKJwpTAAM0_jPkroLaSUPJtT9Ip-p7GXDDZhrHjmxncQcHrt9Oon3ZQ/exec";
-const TARGET = 250;
-let scanner=null, busy=false, count=0;
+const TARGET=250;
+let scanner=null,busy=false,count=0,lastValue="",lastAt=0;
 const $=id=>document.getElementById(id);
-function stats(){ $('count').textContent=count; $('remaining').textContent=Math.max(0,TARGET-count); }
-function addRecent(value){const d=document.createElement('div');d.className='item';d.textContent=value;$('list').prepend(d);if($('list').children.length>8)$('list').lastChild.remove();}
-function cleanQrValue(raw){
- const value=String(raw||'').trim();
+function updateStats(){ $('count').textContent=count; $('remaining').textContent=Math.max(0,TARGET-count); }
+function extractSerial(raw){
+ const value=String(raw||"").trim();
+ if(!value)return "";
+ // A QR containing only a serial value.
+ if(/^[A-Za-z0-9-]{6,40}$/.test(value) && /\d/.test(value)) return value;
+ // For URLs, accept only a serial-like query parameter or the final path segment.
  try{
   const u=new URL(value);
-  const parts=u.pathname.split('/').filter(Boolean);
-  const last=parts.length?parts[parts.length-1]:'';
-  if(/^\d{14}$/.test(last)) return last;
-  const match=value.match(/\b\d{14}\b/);
-  if(match) return match[0];
-  return value;
- }catch(e){
-  const match=value.match(/\b\d{14}\b/);
-  return match?match[0]:value;
- }
+  const keys=["serial","serialnumber","serial_number","sn","s/n","code"];
+  for(const key of keys){const v=u.searchParams.get(key);if(v && /^[A-Za-z0-9-]{6,40}$/.test(v) && /\d/.test(v))return v;}
+  const last=u.pathname.split("/").filter(Boolean).pop()||"";
+  if(/^[0-9]{8,30}$/.test(last))return last;
+  if(/^[A-Za-z0-9-]{6,40}$/.test(last) && /\d/.test(last))return last;
+  return "";
+ }catch(e){}
+ // Plain text QR: use an explicitly labelled serial field only.
+ const labelled=value.match(/(?:serial(?:\s*number)?|s\/n|sn)\s*[:#=-]?\s*([A-Za-z0-9-]{6,40})/i);
+ return labelled?labelled[1]:"";
 }
-async function saveScan(value){
- value=cleanQrValue(value);
- if(busy)return;busy=true;
- $('status').textContent='Saving: '+value;
- if(SCRIPT_URL.includes('PASTE_YOUR')){$('status').innerHTML='<span class="bad">Google Sheet connection is not set up yet. Scan detected: </span>'; $('status').append(document.createTextNode(value));busy=false;return;}
+function addRecent(v){const d=document.createElement("div");d.className="item";d.textContent=v;$("list").prepend(d);if($("list").children.length>8)$("list").lastChild.remove();}
+async function saveSerial(serial){
+ if(busy)return;busy=true;$("status").textContent="Saving serial number: "+serial;
  try{
-  await fetch(SCRIPT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({serialNumber:value})});
-  count++;stats();addRecent(value);$('status').innerHTML='<span class="ok">Scan sent to Google Sheet:</span> ';$('status').append(document.createTextNode(value));
- }catch(e){$('status').textContent='Save failed. Check internet and try again: '+value;}
- setTimeout(()=>{busy=false;},1200);
+  await fetch(SCRIPT_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({serialNumber:serial})});
+  count++;updateStats();addRecent(serial);
+  $("status").innerHTML='<span class="ok">Google Sheet-এ পাঠানো হয়েছে:</span> ';
+  $("status").append(document.createTextNode(serial));
+ }catch(e){$("status").textContent="Save পাঠানো যায়নি। Internet connection পরীক্ষা করুন।";}
+ setTimeout(()=>{busy=false;},1400);
 }
-async function onScan(decoded){if(busy)return;try{await scanner.stop();}catch(e){}await saveScan(decoded);setTimeout(()=>scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:250,height:250}},onScan).catch(e=>$('status').textContent='Camera error: '+e),1200);}
-$('start').onclick=async()=>{if(!window.Html5Qrcode){$('status').textContent='Scanner library could not load. Check internet.';return;}$('start').disabled=true;scanner=new Html5Qrcode('reader');try{await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:250,height:250}},onScan);$('status').textContent='Camera ready. Point it at a product QR code.';}catch(e){$('status').textContent='Camera permission/error: '+e;$('start').disabled=false;}};
-stats();
+async function onScan(decoded){
+ const now=Date.now();if(busy || (decoded===lastValue && now-lastAt<5000))return;
+ lastValue=decoded;lastAt=now;
+ const serial=extractSerial(decoded);
+ try{await scanner.stop();}catch(e){}
+ if(serial){await saveSerial(serial);}
+ else{$("status").innerHTML='<span class="bad">এই QR-এ সরাসরি চেনা যায় এমন Serial Number পাওয়া যায়নি। কোনো Link বা অন্য লেখা Sheet-এ Save করা হয়নি।</span>';}
+ setTimeout(()=>{if(scanner){scanner.start({facingMode:"environment"},{fps:10,qrbox:{width:250,height:250}},onScan).catch(e=>$("status").textContent="Camera restart error: "+e);}},1200);
+}
+$("start").onclick=async()=>{
+ if(!window.Html5Qrcode){$("status").textContent="Scanner library load হয়নি। Internet পরীক্ষা করুন।";return;}
+ $("start").disabled=true;scanner=new Html5Qrcode("reader");
+ try{await scanner.start({facingMode:"environment"},{fps:10,qrbox:{width:250,height:250}},onScan);$("status").textContent="Camera ready. QR code-এর দিকে Camera ধরুন।";}
+ catch(e){$("status").textContent="Camera permission/error: "+e;$("start").disabled=false;}
+};
+updateStats();
 </script></body></html>
