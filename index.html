@@ -23,7 +23,23 @@ let scanner=null, busy=false, count=0;
 const $=id=>document.getElementById(id);
 function stats(){ $('count').textContent=count; $('remaining').textContent=Math.max(0,TARGET-count); }
 function addRecent(value){const d=document.createElement('div');d.className='item';d.textContent=value;$('list').prepend(d);if($('list').children.length>8)$('list').lastChild.remove();}
+function cleanQrValue(raw){
+ const value=String(raw||'').trim();
+ try{
+  const u=new URL(value);
+  const parts=u.pathname.split('/').filter(Boolean);
+  const last=parts.length?parts[parts.length-1]:'';
+  if(/^\\d{14}$/.test(last)) return last;
+  const match=value.match(/\\b\\d{14}\\b/);
+  if(match) return match[0];
+  return value;
+ }catch(e){
+  const match=value.match(/\\b\\d{14}\\b/);
+  return match?match[0]:value;
+ }
+}
 async function saveScan(value){
+ value=cleanQrValue(value);
  if(busy)return;busy=true;
  $('status').textContent='Saving: '+value;
  if(SCRIPT_URL.includes('PASTE_YOUR')){$('status').innerHTML='<span class="bad">Google Sheet connection is not set up yet. Scan detected: </span>'; $('status').append(document.createTextNode(value));busy=false;return;}
