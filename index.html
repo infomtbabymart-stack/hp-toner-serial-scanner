@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Product QR Serial Scanner</title>
+<script src="https://unpkg.com/html5-qrcode"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#172033;font:16px Arial,sans-serif}.wrap{max-width:620px;margin:24px auto;padding:16px}.panel{background:white;border-radius:18px;padding:20px;box-shadow:0 8px 28px #182b4b12}h1{font-size:24px;margin:0 0 8px}.muted{color:#687386;font-size:14px}.stats{display:flex;gap:12px;margin:18px 0}.stat{flex:1;background:#eef4ff;border-radius:12px;padding:13px;text-align:center}.stat b{display:block;font-size:25px;margin-top:4px}#reader{width:100%;margin:16px auto;border-radius:12px;overflow:hidden}button{border:0;border-radius:10px;padding:13px 17px;font-weight:700;background:#155eef;color:white;font-size:15px;cursor:pointer;width:100%}button:disabled{opacity:.5}#status{margin:12px 0;padding:12px;border-radius:10px;background:#f1f4f8;overflow-wrap:anywhere}.recent{margin-top:18px}.item{padding:10px 0;border-bottom:1px solid #edf0f4;overflow-wrap:anywhere;font-size:14px}.ok{color:#087443}.bad{color:#b42318}input{width:100%;padding:12px;border:1px solid #ccd3df;border-radius:9px;margin:8px 0 12px}
+</style>
+</head>
+<body><main class="wrap"><section class="panel">
+<h1>Universal Product QR Scanner</h1><div class="muted">Scan HP, SEN TECH and other product QR codes. Each scan is saved automatically.</div>
+<div class="stats"><div class="stat">Scanned<b id="count">0</b></div><div class="stat">Remaining<b id="remaining">250</b></div></div>
+<div id="reader"></div><div id="status">Press Start Scanner and allow camera access.</div>
+<button id="start">Start Scanner</button>
+<div class="recent"><b>Recent scans</b><div id="list" class="muted">No scans yet.</div></div>
+</section></main>
+<script>
+const SCRIPT_URL = "PASTE_YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL_HERE";
+const TARGET = 250;
+let scanner=null, busy=false, count=0;
+const $=id=>document.getElementById(id);
+function stats(){ $('count').textContent=count; $('remaining').textContent=Math.max(0,TARGET-count); }
+function addRecent(value){const d=document.createElement('div');d.className='item';d.textContent=value;$('list').prepend(d);if($('list').children.length>8)$('list').lastChild.remove();}
+async function saveScan(value){
+ if(busy)return;busy=true;
+ $('status').textContent='Saving: '+value;
+ if(SCRIPT_URL.includes('PASTE_YOUR')){$('status').innerHTML='<span class="bad">Google Sheet connection is not set up yet. Scan detected: </span>'; $('status').append(document.createTextNode(value));busy=false;return;}
+ try{
+  await fetch(SCRIPT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({serialNumber:value})});
+  count++;stats();addRecent(value);$('status').innerHTML='<span class="ok">Scan sent to Google Sheet:</span> ';$('status').append(document.createTextNode(value));
+ }catch(e){$('status').textContent='Save failed. Check internet and try again: '+value;}
+ setTimeout(()=>{busy=false;},1200);
+}
+async function onScan(decoded){if(busy)return;try{await scanner.stop();}catch(e){}await saveScan(decoded);setTimeout(()=>scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:250,height:250}},onScan).catch(e=>$('status').textContent='Camera error: '+e),1200);}
+$('start').onclick=async()=>{if(!window.Html5Qrcode){$('status').textContent='Scanner library could not load. Check internet.';return;}$('start').disabled=true;scanner=new Html5Qrcode('reader');try{await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:250,height:250}},onScan);$('status').textContent='Camera ready. Point it at a product QR code.';}catch(e){$('status').textContent='Camera permission/error: '+e;$('start').disabled=false;}};
+stats();
+</script></body></html>
