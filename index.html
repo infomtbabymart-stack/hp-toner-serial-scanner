@@ -25,7 +25,15 @@ const TARGET=250;
 let scanner=null,busy=false,count=0,lastValue="",lastAt=0,ocrTimer=null,ocrBusy=false;
 const $=id=>document.getElementById(id);
 function updateStats(){ $('count').textContent=count; $('remaining').textContent=Math.max(0,TARGET-count); }
-function extractSerial(raw){ return ""; } // QR contents are ignored; read the printed number beside the QR with OCR.
+function extractSerial(raw){
+ try {
+  const url = new URL(raw);
+  if (url.hostname.toLowerCase() !== "www.hp.com" || !url.pathname.includes("/h22234/auth/ok/scan/")) return "";
+  const id = (url.searchParams.get("ID") || "").replace(/\\D/g, "");
+  // HP security-seal QR ID: the displayed serial is the first 11 digits.
+  return id.length >= 16 ? id.slice(0, 11) : "";
+ } catch(e) { return ""; }
+}
 async function readPrintedSerial(){
  if(ocrBusy||busy)return;
  const video=document.querySelector("#reader video");
@@ -56,13 +64,20 @@ async function saveSerial(serial){
  setTimeout(()=>{busy=false;},1400);
 }
 async function onScan(decoded){
- if(busy)return;
- $("status").textContent="QR পাওয়া গেছে। এখন QR-এর পাশে ছাপানো Serial Number পড়ছি—স্টিকারটি ক্যামেরার সামনে স্থির রাখুন।";
+ if(busy || decoded===lastValue && Date.now()-lastAt<5000)return;
+ lastValue=decoded;lastAt=Date.now();
+ const serial=extractSerial(decoded);
+ if(!serial){
+  $("status").textContent="এই QR format এখনো supported নয়। HP security-seal QR scan করুন।";
+  return;
+ }
+ clearInterval(ocrTimer);
+ await saveSerial(serial);
 }
 $("start").onclick=async()=>{
  if(!window.Html5Qrcode){$("status").textContent="Scanner library load হয়নি। Internet পরীক্ষা করুন।";return;}
  $("start").disabled=true;scanner=new Html5Qrcode("reader");
- try{await scanner.start({facingMode:"environment"},{fps:10,qrbox:{width:250,height:250}},onScan);$("status").textContent="স্টিকারটি পুরোটা ক্যামেরার ফ্রেমে রাখুন। QR-এর পাশের ছাপানো নম্বর পড়া হচ্ছে।";$("start").textContent="Scanner চালু আছে";ocrTimer=setInterval(readPrintedSerial,1800);}
+ try{await scanner.start({facingMode:"environment"},{fps:10,qrbox:{width:250,height:250}},onScan);$("status").textContent="QR Scan করুন। HP Serial Number স্বয়ংক্রিয়ভাবে Google Sheet-এ যাবে।";$("start").textContent="Scanner চালু আছে";}
  catch(e){$("status").textContent="Camera permission/error: "+e;$("start").disabled=false;}
 };
 updateStats();
