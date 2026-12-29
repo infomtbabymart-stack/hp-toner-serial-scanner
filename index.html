@@ -28,19 +28,19 @@ function extractSerial(raw){
  const value=String(raw||"").trim();
  if(!value)return "";
  // If the QR itself is only a serial number.
- if(/^\\d{8,30}$/.test(value)) return value;
+ if(/^\d{8,30}$/.test(value)) return value;
  // Find serial-like numeric values in a URL, including HP's ID/SN parameters.
  try{
   const u=new URL(value);
   for(const v of u.searchParams.values()){
-   const m=String(v).match(/\\d{8,30}/);
+   const m=String(v).match(/\d{8,30}/);
    if(m)return m[0];
   }
-  const pathMatch=u.pathname.match(/\\d{8,30}/);
+  const pathMatch=u.pathname.match(/\d{8,30}/);
   if(pathMatch)return pathMatch[0];
  }catch(e){}
  // Final fallback: only accept a long numeric sequence, never save the URL itself.
- const match=value.match(/(?:^|[^0-9])(\\d{8,30})(?:[^0-9]|$)/);
+ const match=value.match(/(?:^|[^0-9])(\d{8,30})(?:[^0-9]|$)/);
  return match?match[1]:"";
 }
 function addRecent(v){const d=document.createElement("div");d.className="item";d.textContent=v;$("list").prepend(d);if($("list").children.length>8)$("list").lastChild.remove();}
