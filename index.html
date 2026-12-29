@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Universal Serial Number Scanner</title>
 <script src="https://unpkg.com/html5-qrcode"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#172033;font:16px Arial,sans-serif}.wrap{max-width:620px;margin:24px auto;padding:16px}.panel{background:#fff;border-radius:18px;padding:20px;box-shadow:0 8px 28px #182b4b12}h1{font-size:24px;margin:0 0 8px}.muted{color:#687386;font-size:14px;line-height:1.5}.stats{display:flex;gap:12px;margin:18px 0}.stat{flex:1;background:#eef4ff;border-radius:12px;padding:13px;text-align:center}.stat b{display:block;font-size:25px;margin-top:4px}#reader{width:100%;min-height:280px;margin:16px auto;border-radius:12px;overflow:hidden;background:#111827}#reader__scan_region{min-height:260px!important}#reader video{display:block!important;width:100%!important;height:auto!important;min-height:260px;object-fit:cover}#reader__dashboard{padding:8px!important}#reader__scan_region img{display:none!important}button{border:0;border-radius:10px;padding:13px 17px;font-weight:700;background:#155eef;color:#fff;font-size:15px;cursor:pointer;width:100%}button:disabled{opacity:.5}#status{margin:12px 0;padding:12px;border-radius:10px;background:#f1f4f8;overflow-wrap:anywhere}.ok{color:#087443}.bad{color:#b42318}.item{padding:10px 0;border-bottom:1px solid #edf0f4;overflow-wrap:anywhere;font-size:14px}
 </style>
@@ -21,28 +22,28 @@
 <script>
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxe-lJGvAaAuQ_XKJwpTAAM0_jPkroLaSUPJtT9Ip-p7GXDDZhrHjmxncQcHrt9Oon3ZQ/exec";
 const TARGET=250;
-let scanner=null,busy=false,count=0,lastValue="",lastAt=0;
+let scanner=null,busy=false,count=0,lastValue="",lastAt=0,ocrTimer=null,ocrBusy=false;
 const $=id=>document.getElementById(id);
 function updateStats(){ $('count').textContent=count; $('remaining').textContent=Math.max(0,TARGET-count); }
-function extractSerial(raw){
- const value=String(raw||"").trim();
- if(!value)return "";
- // If the QR itself is only a serial number.
- if(/^\d{8,30}$/.test(value)) return value;
- // Find serial-like numeric values in a URL, including HP's ID/SN parameters.
+function extractSerial(raw){ return ""; } // QR contents are ignored; read the printed number beside the QR with OCR.
+async function readPrintedSerial(){
+ if(ocrBusy||busy)return;
+ const video=document.querySelector("#reader video");
+ if(!video||video.readyState<2||!window.Tesseract)return;
+ ocrBusy=true;
  try{
-  const u=new URL(value);
-  for(const v of u.searchParams.values()){
-   const m=String(v).match(/\d{8,30}/);
-   if(m)return m[0];
-  }
-  const pathMatch=u.pathname.match(/\d{8,30}/);
-  if(pathMatch)return pathMatch[0];
- }catch(e){}
- // Final fallback: only accept a long numeric sequence, never save the URL itself.
- const match=value.match(/(?:^|[^0-9])(\d{8,30})(?:[^0-9]|$)/);
- return match?match[1]:"";
+  const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
+  const w=video.videoWidth,h=video.videoHeight;
+  if(!w||!h)return;
+  canvas.width=h;canvas.height=w;
+  ctx.translate(h/2,w/2);ctx.rotate(Math.PI/2);ctx.drawImage(video,-w/2,-h/2,w,h);
+  const result=await Tesseract.recognize(canvas,"eng",{tessedit_char_whitelist:"0123456789",tessedit_pageseg_mode:"11"});
+  const matches=(result.data.text.match(/\\d{8,20}/g)||[]).sort((x,y)=>y.length-x.length);
+  if(matches.length){clearInterval(ocrTimer);await saveSerial(matches[0]);}
+ }catch(e){/* keep scanning */}
+ finally{ocrBusy=false;}
 }
+
 function addRecent(v){const d=document.createElement("div");d.className="item";d.textContent=v;$("list").prepend(d);if($("list").children.length>8)$("list").lastChild.remove();}
 async function saveSerial(serial){
  if(busy)return;busy=true;$("status").textContent="Saving serial number: "+serial;
@@ -55,18 +56,13 @@ async function saveSerial(serial){
  setTimeout(()=>{busy=false;},1400);
 }
 async function onScan(decoded){
- const now=Date.now();if(busy || (decoded===lastValue && now-lastAt<5000))return;
- lastValue=decoded;lastAt=now;
- const serial=extractSerial(decoded);
- try{await scanner.stop();}catch(e){}
- if(serial){await saveSerial(serial);}
- else{$("status").innerHTML='<span class="bad">এই QR-এ সরাসরি চেনা যায় এমন Serial Number পাওয়া যায়নি। কোনো Link বা অন্য লেখা Sheet-এ Save করা হয়নি।</span>';}
- setTimeout(()=>{if(scanner){scanner.start({facingMode:"environment"},{fps:10,qrbox:{width:250,height:250}},onScan).catch(e=>$("status").textContent="Camera restart error: "+e);}},1200);
+ if(busy)return;
+ $("status").textContent="QR পাওয়া গেছে। এখন QR-এর পাশে ছাপানো Serial Number পড়ছি—স্টিকারটি ক্যামেরার সামনে স্থির রাখুন।";
 }
 $("start").onclick=async()=>{
  if(!window.Html5Qrcode){$("status").textContent="Scanner library load হয়নি। Internet পরীক্ষা করুন।";return;}
  $("start").disabled=true;scanner=new Html5Qrcode("reader");
- try{await scanner.start({facingMode:"environment"},{fps:10,qrbox:{width:250,height:250}},onScan);$("status").textContent="Camera চালু আছে। QR code-টি ক্যামেরার সামনে ধরুন।";$("start").textContent="Scanner চালু আছে";}
+ try{await scanner.start({facingMode:"environment"},{fps:10,qrbox:{width:250,height:250}},onScan);$("status").textContent="স্টিকারটি পুরোটা ক্যামেরার ফ্রেমে রাখুন। QR-এর পাশের ছাপানো নম্বর পড়া হচ্ছে।";$("start").textContent="Scanner চালু আছে";ocrTimer=setInterval(readPrintedSerial,1800);}
  catch(e){$("status").textContent="Camera permission/error: "+e;$("start").disabled=false;}
 };
 updateStats();
