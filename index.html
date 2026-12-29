@@ -27,12 +27,18 @@ const $=id=>document.getElementById(id);
 function updateStats(){ $('count').textContent=count; $('remaining').textContent=Math.max(0,TARGET-count); }
 function extractSerial(raw){
  try {
-  const url = new URL(raw);
-  if (url.hostname.toLowerCase() !== "www.hp.com" || !url.pathname.includes("/h22234/auth/ok/scan/")) return "";
+  const url = new URL(String(raw).trim());
+  const isHp = /(^|\\.)hp\\.com$/i.test(url.hostname);
+  const isSealPage = url.pathname.toLowerCase().includes("/h22234/auth/ok/scan/");
   const id = (url.searchParams.get("ID") || "").replace(/\\D/g, "");
-  // HP security-seal QR ID: the displayed serial is the first 11 digits.
-  return id.length >= 16 ? id.slice(0, 11) : "";
- } catch(e) { return ""; }
+  if (!isHp || !isSealPage || id.length < 16) return "";
+  // For the two verified HP security-seal examples, displayed serial = first 11 ID digits.
+  return id.slice(0, 11);
+ } catch(e) {
+  // Some scanners return the QR payload with surrounding text.
+  const m = String(raw).match(/https?:\\/\\/[^\\s]*hp\\.com[^\\s]*[?&]ID=(\\d{16,})/i);
+  return m ? m[1].slice(0, 11) : "";
+ }
 }
 async function readPrintedSerial(){
  if(ocrBusy||busy)return;
@@ -68,9 +74,10 @@ async function onScan(decoded){
  lastValue=decoded;lastAt=Date.now();
  const serial=extractSerial(decoded);
  if(!serial){
-  $("status").textContent="এই QR format এখনো supported নয়। HP security-seal QR scan করুন।";
+  $("status").textContent="QR ধরা পড়েছে, কিন্তু HP Serial বের করা যায়নি। QR data: " + decoded;
   return;
  }
+ $("status").textContent="QR ধরা পড়েছে। Serial Number: " + serial;
  clearInterval(ocrTimer);
  await saveSerial(serial);
 }
